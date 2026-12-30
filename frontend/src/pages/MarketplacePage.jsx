@@ -14,6 +14,18 @@ import {
 import { useAuth } from '../hooks/useAuth'
 import api, { extractErrorMessage, resolveMediaUrl } from '../services/api'
 
+const REQUIRED_CATEGORY_NAMES = [
+  'Handmade & Crafts',
+  'Fashion & Textiles',
+  'Homemade Food & Spices',
+  'Organic Beauty & Wellness',
+  'Home Decor & Candles',
+  'Jewellery & Accessories',
+  'Eco-Friendly & Sustainable',
+  'Creative & Digital Services',
+  'Other',
+]
+
 const EMPTY_FORM = {
   name: '',
   category: '',
@@ -48,9 +60,20 @@ export default function MarketplacePage() {
 
   const canCreate = isEntrepreneur || isAdmin
 
-  useEffect(() => {
-    api.get('/marketplace/categories/').then((res) => setCategories(res.data)).catch(() => {})
+  const loadCategories = useCallback(async () => {
+    try {
+      const res = await api.get('/marketplace/categories/')
+      const list = Array.isArray(res.data) ? res.data : (res.data?.results || [])
+      setCategories(list)
+      return list
+    } catch {
+      return []
+    }
   }, [])
+
+  useEffect(() => {
+    loadCategories()
+  }, [loadCategories])
 
   useEffect(() => {
     if (searchParams.get('action') === 'new' && canCreate) {
@@ -85,11 +108,14 @@ export default function MarketplacePage() {
 
   const openCreateModal = () => {
     setEditing(null)
-    setForm({ ...EMPTY_FORM, category: categories[0]?.id || '' })
+    setForm({ ...EMPTY_FORM })
     setImageFile(null)
     setImagePreview('')
     setFormError('')
     setModalOpen(true)
+    if (categories.length === 0) {
+      loadCategories()
+    }
   }
 
   const openEditModal = (product) => {
@@ -107,7 +133,22 @@ export default function MarketplacePage() {
     setImagePreview(resolveMediaUrl(product.image))
     setFormError('')
     setModalOpen(true)
+    if (categories.length === 0) {
+      loadCategories()
+    }
   }
+
+  const modalCategories = [
+    ...REQUIRED_CATEGORY_NAMES
+      .map((name) => categories.find((c) => c.name === name))
+      .filter(Boolean),
+    ...categories.filter(
+      (c) =>
+        !REQUIRED_CATEGORY_NAMES.includes(c.name) &&
+        editing &&
+        String(c.id) === String(editing.category)
+    ),
+  ]
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0]
@@ -410,7 +451,7 @@ export default function MarketplacePage() {
                     required
                   >
                     <option value="">Select category</option>
-                    {categories.map((c) => (
+                    {modalCategories.map((c) => (
                       <option value={c.id} key={c.id}>{c.name}</option>
                     ))}
                   </select>
